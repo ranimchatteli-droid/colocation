@@ -35,29 +35,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
+
+$pageTitle = 'Inscription';
+$showNav = false;
+$mainClass = 'auth-main';
+$pageClass = 'page-auth';
+require __DIR__ . '/templates/header.php';
 ?>
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Inscription</title>
-    <link rel="stylesheet" href="public/style.css">
-</head>
-<body>
-    <h1>Inscription</h1>
+<div class="auth">
+    <aside class="auth-brand">
+        <a class="brand" href="index.php"><?= brandMark() ?>Colocation</a>
+        <p class="auth-line">Chacun avance, l'appli équilibre.</p>
+    </aside>
 
-    <?php foreach ($errors as $error): ?>
-        <p style="color:red"><?= e($error) ?></p>
-    <?php endforeach; ?>
+    <section class="auth-form">
+        <div class="auth-card">
+            <h1>Créer un compte</h1>
 
-    <form method="post">
-        <label>Nom <input type="text" name="name" value="<?= e($name) ?>" required></label><br>
-        <label>Email <input type="email" name="email" value="<?= e($email) ?>" required></label><br>
-        <label>Mot de passe <input type="password" name="password" minlength="8" required></label><br>
-        <button type="submit">Créer mon compte</button>
-    </form>
+            <?php if ($errors): ?>
+                <div class="alert" role="alert">
+                    <?php foreach ($errors as $error): ?>
+                        <p><?= e($error) ?></p>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
 
-    <p><a href="login.php">J'ai déjà un compte</a></p>
-</body>
-</html>
+            <form method="post">
+                <label class="field">Nom
+                    <input type="text" name="name" value="<?= e($name) ?>" autocomplete="name" required>
+                </label>
+                <label class="field">Email
+                    <input type="email" name="email" value="<?= e($email) ?>" autocomplete="email" required>
+                </label>
+                <label class="field">Mot de passe (8 caractères minimum)
+                    <input type="password" name="password" minlength="8" autocomplete="new-password" required>
+                </label>
+                <button class="btn" type="submit">Créer mon compte</button>
+            </form>
+
+            <p class="alt">Déjà inscrit ? <a href="login.php">Se connecter</a></p>
+        </div>
+    </section>
+</div>
+<?php require __DIR__ . '/templates/footer.php'; ?>

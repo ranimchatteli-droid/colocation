@@ -10,15 +10,20 @@ document.addEventListener('DOMContentLoaded', () => {
         const getAmount = () => parseFloat(amountInput.value.replace(',', '.'));
         const getCount = () => [...boxes].filter(b => b.checked).length;
 
+        const showPreview = (text, isError) => {
+            preview.textContent = text;
+            preview.className = isError ? 'preview error' : 'preview';
+        };
+
         const updatePreview = () => {
             const amount = getAmount();
             const count = getCount();
             if (!(amount > 0) || count === 0) {
-                preview.textContent = '';
+                showPreview('', false);
                 return;
             }
             const part = (amount / count).toFixed(2).replace('.', ',');
-            preview.textContent = 'Part par personne : ' + part + ' DT (' + count + ' personne(s))';
+            showPreview('Part par personne : ' + part + ' DT (' + count + ' personne(s))', false);
         };
 
         amountInput.addEventListener('input', updatePreview);
@@ -27,12 +32,10 @@ document.addEventListener('DOMContentLoaded', () => {
         form.addEventListener('submit', (event) => {
             if (!(getAmount() > 0)) {
                 event.preventDefault();
-                preview.textContent = 'Entrez un montant positif.';
-                preview.className = 'error';
+                showPreview('Entrez un montant positif.', true);
             } else if (getCount() === 0) {
                 event.preventDefault();
-                preview.textContent = 'Choisissez au moins un participant.';
-                preview.className = 'error';
+                showPreview('Choisissez au moins un participant.', true);
             }
         });
     }
@@ -49,4 +52,13 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         });
     }
+
+    // 3. Confirmation avant une action qui supprime (formulaires avec data-confirm)
+    document.querySelectorAll('form[data-confirm]').forEach(form => {
+        form.addEventListener('submit', (event) => {
+            if (!confirm(form.dataset.confirm)) {
+                event.preventDefault();
+            }
+        });
+    });
 });

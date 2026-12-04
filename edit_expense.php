@@ -60,28 +60,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('group.php?id=' . $groupId);
     }
 }
+
+$pageTitle = 'Modifier la dépense';
+require __DIR__ . '/templates/header.php';
 ?>
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Modifier la dépense</title>
-    <link rel="stylesheet" href="public/style.css">
-</head>
-<body>
-    <p><a href="group.php?id=<?= $groupId ?>">← Retour au groupe</a></p>
+<div class="page-head">
+    <a class="back" href="group.php?id=<?= (int) $groupId ?>">Retour au groupe</a>
     <h1>Modifier la dépense</h1>
+</div>
 
-    <?php foreach ($errors as $error): ?>
-        <p class="error"><?= e($error) ?></p>
-    <?php endforeach; ?>
+<?php if ($errors): ?>
+    <div class="alert narrow" role="alert">
+        <?php foreach ($errors as $error): ?>
+            <p><?= e($error) ?></p>
+        <?php endforeach; ?>
+    </div>
+<?php endif; ?>
 
+<div class="panel narrow">
     <form method="post">
-        <label>Description <input type="text" name="description" maxlength="200" value="<?= e($description) ?>" required></label>
-        <label>Montant (DT) <input type="text" name="amount" inputmode="decimal" value="<?= e($amountRaw) ?>" required></label>
-        <label>Date <input type="date" name="date" value="<?= e($date) ?>" required></label>
-        <label>Payé par
+        <label class="field">Description
+            <input type="text" name="description" maxlength="200" value="<?= e($description) ?>" required>
+        </label>
+        <label class="field">Montant (DT)
+            <input type="text" name="amount" inputmode="decimal" value="<?= e($amountRaw) ?>" required>
+        </label>
+        <label class="field">Date
+            <input type="date" name="date" value="<?= e($date) ?>" required>
+        </label>
+        <label class="field">Payé par
             <select name="payer_id">
                 <?php foreach ($members as $m): ?>
                     <option value="<?= (int) $m['id'] ?>" <?= (int) $m['id'] === $payerId ? 'selected' : '' ?>>
@@ -90,17 +97,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <?php endforeach; ?>
             </select>
         </label>
-        <fieldset>
+        <fieldset class="chips">
             <legend>Pour qui ?</legend>
-            <?php foreach ($members as $m): ?>
-                <label>
-                    <input type="checkbox" name="participants[]" value="<?= (int) $m['id'] ?>"
-                        <?= in_array((int) $m['id'], $participants, true) ? 'checked' : '' ?>>
-                    <?= e($m['name']) ?>
-                </label>
-            <?php endforeach; ?>
+            <div class="chip-list">
+                <?php foreach ($members as $m): ?>
+                    <label class="chip">
+                        <input type="checkbox" name="participants[]" value="<?= (int) $m['id'] ?>"
+                            <?= in_array((int) $m['id'], $participants, true) ? 'checked' : '' ?>>
+                        <?= avatar($m['name'], (int) $m['id']) ?><span class="nm"><?= e($m['name']) ?></span><span class="tick" aria-hidden="true"></span>
+                    </label>
+                <?php endforeach; ?>
+            </div>
         </fieldset>
-        <button type="submit">Enregistrer</button>
+        <button class="btn" type="submit">Enregistrer</button>
     </form>
-</body>
-</html>
+</div>
+<?php require __DIR__ . '/templates/footer.php'; ?>

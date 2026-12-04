@@ -91,116 +91,189 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $expenses = getExpenses($pdo, $groupId);
 $balances = computeBalances($pdo, $groupId);
 $transfers = minimizeTransfers($balances);
+
+$pageTitle = $group['name'];
+$total = array_sum(array_map('intval', array_column($expenses, 'amount_cents')));
+$maxAbs = 1; // plus grand solde en valeur absolue : sert à l'échelle des barres
+foreach ($balances as $b) {
+    $maxAbs = max($maxAbs, abs((int) $b['balance']));
+}
+require __DIR__ . '/templates/header.php';
 ?>
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= e($group['name']) ?></title>
-    <link rel="stylesheet" href="public/style.css">
-    <script src="public/app.js" defer></script>
-</head>
-<body>
-    <p><a href="dashboard.php">← Mes groupes</a></p>
+<div class="page-head">
+    <a class="back" href="dashboard.php">Tous mes groupes</a>
     <h1><?= e($group['name']) ?></h1>
+    <p class="meta">
+        <span><?= e(plural(count($members), 'membre', 'membres')) ?></span>
+        <span><?= e(plural(count($expenses), 'dépense', 'dépenses')) ?></span>
+        <span>Total : <?= e(formatMoney((int) $total)) ?></span>
+    </p>
+    <a class="btn jump" href="#ajouter">Ajouter une dépense</a>
+</div>
 
-    <?php foreach ($errors as $error): ?>
-        <p class="error"><?= e($error) ?></p>
-    <?php endforeach; ?>
-
-    <h2>Qui doit quoi ?</h2>
-    <?php if (!$transfers): ?>
-        <p>Tout le monde est quitte.</p>
-    <?php else: ?>
-        <ul>
-            <?php foreach ($transfers as $t): ?>
-                <li>
-                    <strong><?= e($t['from']) ?></strong> doit <?= e(formatMoney($t['amount'])) ?>
-                    à <strong><?= e($t['to']) ?></strong>
-                    <form method="post" style="display:inline; padding:0; box-shadow:none; background:none;">
-                        <input type="hidden" name="action" value="settle">
-                        <input type="hidden" name="from_id" value="<?= (int) $t['from_id'] ?>">
-                        <input type="hidden" name="to_id" value="<?= (int) $t['to_id'] ?>">
-                        <input type="hidden" name="amount" value="<?= (int) $t['amount'] ?>">
-                        <button type="submit">Marquer comme remboursé</button>
-                    </form>
-                </li>
-            <?php endforeach; ?>
-        </ul>
-    <?php endif; ?>
-
-    <h3>Soldes</h3>
-    <ul>
-        <?php foreach ($balances as $b): ?>
-            <li><?= e($b['name']) ?> : <?= $b['balance'] > 0 ? '+' : '' ?><?= e(formatMoney($b['balance'])) ?></li>
+<?php if ($errors): ?>
+    <div class="alert" role="alert">
+        <?php foreach ($errors as $error): ?>
+            <p><?= e($error) ?></p>
         <?php endforeach; ?>
-    </ul>
+    </div>
+<?php endif; ?>
 
-    <h2>Ajouter une dépense</h2>
-    <form method="post">
-        <input type="hidden" name="action" value="add_expense">
-        <label>Description <input type="text" name="description" maxlength="200" required></label>
-        <label>Montant (DT) <input type="text" name="amount" inputmode="decimal" required></label>
-        <label>Date <input type="date" name="date" value="<?= e(date('Y-m-d')) ?>" required></label>
-        <label>Payé par
-            <select name="payer_id">
-                <?php foreach ($members as $m): ?>
-                    <option value="<?= (int) $m['id'] ?>" <?= (int) $m['id'] === $userId ? 'selected' : '' ?>>
-                        <?= e($m['name']) ?>
-                    </option>
+<div class="group-grid">
+    <div class="main-col">
+
+        <section aria-labelledby="h-settle">
+            <h2 id="h-settle">Qui doit quoi ?</h2>
+            <?php if (!$transfers): ?>
+                <p class="quiet">Tout le monde est quitte. Ajoutez une dépense pour relancer le calcul.</p>
+            <?php else: ?>
+                <ul class="transfers">
+                    <?php foreach ($transfers as $t): ?>
+                        <li class="transfer">
+                            <p class="sentence">
+                                <span class="pn"><?= avatar($t['from'], (int) $t['from_id']) ?><strong><?= e($t['from']) ?></strong></span> doit
+                                <span class="amount"><?= e(formatMoney($t['amount'])) ?></span>
+                                à <span class="pn"><?= avatar($t['to'], (int) $t['to_id']) ?><strong><?= e($t['to']) ?></strong></span>
+                            </p>
+                            <form method="post">
+                                <input type="hidden" name="action" value="settle">
+                                <input type="hidden" name="from_id" value="<?= (int) $t['from_id'] ?>">
+                                <input type="hidden" name="to_id" value="<?= (int) $t['to_id'] ?>">
+                                <input type="hidden" name="amount" value="<?= (int) $t['amount'] ?>">
+                                <button class="btn btn-quiet" type="submit">Marquer comme remboursé</button>
+                            </form>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+        </section>
+
+        <section aria-labelledby="h-bal">
+            <h2 id="h-bal">Soldes</h2>
+            <div class="axis" aria-hidden="true">
+                <span></span>
+                <span class="axis-bar"><span>Doit</span><span>À recevoir</span></span>
+                <span></span>
+            </div>
+            <ul>
+                <?php foreach ($balances as $uid => $b): ?>
+                    <?php
+                    $v = (int) $b['balance'];
+                    $w = round(abs($v) / $maxAbs * 100, 2);   // longueur de la barre (0 à 100)
+                    $x = $v < 0 ? 100 - $w : 100;              // départ : au milieu, vers la gauche si négatif
+                    $cls = $v > 0 ? 'pos' : ($v < 0 ? 'neg' : 'zero');
+                    ?>
+                    <li class="bal-row">
+                        <span class="who2"><?= avatar($b['name'], (int) $uid) ?><?= e($b['name']) ?></span>
+                        <svg class="bar" viewBox="0 0 200 14" preserveAspectRatio="none" role="img"
+                             aria-label="<?= e($b['name']) ?> : <?= e(formatMoney($v)) ?>">
+                            <line class="mid" x1="100" y1="0" x2="100" y2="14"/>
+                            <?php if ($v !== 0): ?>
+                                <rect class="<?= $cls ?>" x="<?= $x ?>" y="3" width="<?= $w ?>" height="8"/>
+                            <?php endif; ?>
+                        </svg>
+                        <span class="val <?= $cls ?>"><?= $v > 0 ? '+' : '' ?><?= e(formatMoney($v)) ?></span>
+                    </li>
                 <?php endforeach; ?>
-            </select>
-        </label>
-        <fieldset>
-            <legend>Pour qui ?</legend>
-            <?php foreach ($members as $m): ?>
-                <label>
-                    <input type="checkbox" name="participants[]" value="<?= (int) $m['id'] ?>" checked>
-                    <?= e($m['name']) ?>
+            </ul>
+        </section>
+
+        <section aria-labelledby="h-exp">
+            <div class="section-head">
+                <h2 id="h-exp">Dépenses</h2>
+                <?php if ($expenses): ?>
+                    <input class="filter" type="search" id="filter" placeholder="Filtrer la liste" aria-label="Filtrer les dépenses">
+                <?php endif; ?>
+            </div>
+            <?php if (!$expenses): ?>
+                <p class="quiet">Aucune dépense pour le moment. Ajoutez la première avec le formulaire.</p>
+            <?php else: ?>
+                <table class="table" id="expenses-table">
+                    <thead>
+                        <tr><th>Date</th><th>Description</th><th>Payé par</th><th class="num">Montant</th><th><span class="sr-only">Actions</span></th></tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($expenses as $ex): ?>
+                            <tr>
+                                <td><?= e(date('d/m/Y', strtotime($ex['expense_date']))) ?></td>
+                                <td><?= e($ex['description']) ?></td>
+                                <td><span class="who2"><?= avatar($ex['payer_name'], (int) $ex['payer_id']) ?><?= e($ex['payer_name']) ?></span></td>
+                                <td class="num"><?= e(formatMoney((int) $ex['amount_cents'])) ?></td>
+                                <td>
+                                    <div class="actions">
+                                        <a href="edit_expense.php?id=<?= (int) $ex['id'] ?>">Modifier</a>
+                                        <form method="post" data-confirm="Supprimer cette dépense ?">
+                                            <input type="hidden" name="action" value="delete_expense">
+                                            <input type="hidden" name="expense_id" value="<?= (int) $ex['id'] ?>">
+                                            <button class="link-danger" type="submit">Supprimer</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            <?php endif; ?>
+        </section>
+
+    </div>
+
+    <aside>
+        <div class="panel" id="ajouter">
+            <h2>Ajouter une dépense</h2>
+            <form method="post">
+                <input type="hidden" name="action" value="add_expense">
+                <label class="field">Description
+                    <input type="text" name="description" maxlength="200" placeholder="Courses, internet..." required>
                 </label>
-            <?php endforeach; ?>
-        </fieldset>
-        <p id="share-preview" aria-live="polite"></p>
-        <button type="submit">Ajouter</button>
-    </form>
+                <label class="field">Montant (DT)
+                    <input type="text" name="amount" inputmode="decimal" placeholder="0,00" required>
+                </label>
+                <label class="field">Date
+                    <input type="date" name="date" value="<?= e(date('Y-m-d')) ?>" required>
+                </label>
+                <label class="field">Payé par
+                    <select name="payer_id">
+                        <?php foreach ($members as $m): ?>
+                            <option value="<?= (int) $m['id'] ?>" <?= (int) $m['id'] === $userId ? 'selected' : '' ?>>
+                                <?= e($m['name']) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+                <fieldset class="chips">
+                    <legend>Pour qui ?</legend>
+                    <div class="chip-list">
+                        <?php foreach ($members as $m): ?>
+                            <label class="chip">
+                                <input type="checkbox" name="participants[]" value="<?= (int) $m['id'] ?>" checked>
+                                <?= avatar($m['name'], (int) $m['id']) ?><span class="nm"><?= e($m['name']) ?></span><span class="tick" aria-hidden="true"></span>
+                            </label>
+                        <?php endforeach; ?>
+                    </div>
+                </fieldset>
+                <p id="share-preview" class="preview" aria-live="polite"></p>
+                <button class="btn" type="submit">Ajouter la dépense</button>
+            </form>
+        </div>
 
-    <h2>Dépenses</h2>
-    <?php if (!$expenses): ?>
-        <p>Aucune dépense pour le moment.</p>
-    <?php else: ?>
-        <input type="text" id="filter" placeholder="Filtrer les dépenses...">
-        <table id="expenses-table">
-            <tr><th>Date</th><th>Description</th><th>Payé par</th><th>Montant</th><th></th></tr>
-            <?php foreach ($expenses as $ex): ?>
-                <tr>
-                    <td><?= e($ex['expense_date']) ?></td>
-                    <td><?= e($ex['description']) ?></td>
-                    <td><?= e($ex['payer_name']) ?></td>
-                    <td><?= e(formatMoney((int) $ex['amount_cents'])) ?></td>
-                    <td>
-                        <a href="edit_expense.php?id=<?= (int) $ex['id'] ?>">Modifier</a>
-                        <form method="post">
-                            <input type="hidden" name="action" value="delete_expense">
-                            <input type="hidden" name="expense_id" value="<?= (int) $ex['id'] ?>">
-                            <button type="submit">Supprimer</button>
-                        </form>
-                    </td>
-                </tr>
-            <?php endforeach; ?>
-        </table>
-    <?php endif; ?>
-
-    <h2>Membres</h2>
-    <ul>
-        <?php foreach ($members as $m): ?>
-            <li><?= e($m['name']) ?> (<?= e($m['email']) ?>)</li>
-        <?php endforeach; ?>
-    </ul>
-    <form method="post">
-        <input type="hidden" name="action" value="add_member">
-        <label>Ajouter par email <input type="email" name="email" required></label>
-        <button type="submit">Ajouter</button>
-    </form>
-</body>
-</html>
+        <div class="panel">
+            <h2>Membres</h2>
+            <ul class="members">
+                <?php foreach ($members as $m): ?>
+                    <li>
+                        <?= avatar($m['name'], (int) $m['id']) ?>
+                        <span class="info"><?= e($m['name']) ?><span class="email"><?= e($m['email']) ?></span></span>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+            <form method="post" class="row-form">
+                <input type="hidden" name="action" value="add_member">
+                <label class="sr-only" for="member-email">Email du nouveau membre</label>
+                <input type="email" id="member-email" name="email" placeholder="email@exemple.com" required>
+                <button class="btn btn-quiet" type="submit">Ajouter</button>
+            </form>
+        </div>
+    </aside>
+</div>
+<?php require __DIR__ . '/templates/footer.php'; ?>

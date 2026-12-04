@@ -21,37 +21,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $groups = getUserGroups($pdo, $userId);
+
+$pageTitle = 'Mes groupes';
+require __DIR__ . '/templates/header.php';
 ?>
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Mes groupes</title>
-    <link rel="stylesheet" href="public/style.css">
-</head>
-<body>
+<div class="page-head">
     <h1>Bonjour <?= e($_SESSION['user_name']) ?></h1>
-    <p><a href="logout.php">Se déconnecter</a></p>
+    <p class="meta"><span><?= e(plural(count($groups), 'groupe', 'groupes')) ?></span></p>
+</div>
 
-    <h2>Mes groupes</h2>
-    <?php if (!$groups): ?>
-        <p>Vous n'avez pas encore de groupe.</p>
-    <?php else: ?>
-        <ul>
-            <?php foreach ($groups as $g): ?>
-                <li><a href="group.php?id=<?= (int) $g['id'] ?>"><?= e($g['name']) ?></a></li>
-            <?php endforeach; ?>
-        </ul>
-    <?php endif; ?>
+<div class="dash-grid">
+    <section aria-labelledby="h-groups">
+        <h2 id="h-groups">Mes groupes</h2>
+        <?php if (!$groups): ?>
+            <p class="quiet">Vous n'avez pas encore de groupe. Créez-en un pour commencer à partager vos dépenses.</p>
+        <?php else: ?>
+            <ul class="group-list">
+                <?php foreach ($groups as $g): ?>
+                    <li><a href="group.php?id=<?= (int) $g['id'] ?>"><?= e($g['name']) ?></a></li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
+    </section>
 
-    <h2>Créer un groupe</h2>
-    <?php foreach ($errors as $error): ?>
-        <p style="color:red"><?= e($error) ?></p>
-    <?php endforeach; ?>
-    <form method="post">
-        <label>Nom du groupe <input type="text" name="name" maxlength="100" required></label>
-        <button type="submit">Créer</button>
-    </form>
-</body>
-</html>
+    <aside>
+        <div class="panel">
+            <h2>Créer un groupe</h2>
+            <?php if ($errors): ?>
+                <div class="alert" role="alert">
+                    <?php foreach ($errors as $error): ?>
+                        <p><?= e($error) ?></p>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+            <form method="post">
+                <label class="field">Nom du groupe
+                    <input type="text" name="name" maxlength="100" placeholder="Appart Lac 2" required>
+                </label>
+                <button class="btn" type="submit">Créer le groupe</button>
+            </form>
+        </div>
+    </aside>
+</div>
+<?php require __DIR__ . '/templates/footer.php'; ?>

@@ -36,7 +36,7 @@ function addExpense(PDO $pdo, int $groupId, int $payerId, string $description,
 function getExpenses(PDO $pdo, int $groupId): array
 {
     $stmt = $pdo->prepare(
-        'SELECT e.id, e.description, e.amount_cents, e.expense_date, u.name AS payer_name
+        'SELECT e.id, e.payer_id, e.description, e.amount_cents, e.expense_date, u.name AS payer_name
          FROM expenses e
          JOIN users u ON u.id = e.payer_id
          WHERE e.group_id = ?
