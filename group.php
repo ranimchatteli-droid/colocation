@@ -67,6 +67,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'delete_expense') {
         deleteExpense($pdo, (int) ($_POST['expense_id'] ?? 0), $groupId);
         redirect('group.php?id=' . $groupId);
+
+    } elseif ($action === 'settle') {
+        $fromId = (int) ($_POST['from_id'] ?? 0);
+        $toId = (int) ($_POST['to_id'] ?? 0);
+        $amount = (int) ($_POST['amount'] ?? 0);
+
+        // On ne fait pas confiance au formulaire : le remboursement doit exister dans le calcul serveur
+        $valid = false;
+        foreach (minimizeTransfers(computeBalances($pdo, $groupId)) as $t) {
+            if ($t['from_id'] === $fromId && $t['to_id'] === $toId && $t['amount'] === $amount) {
+                $valid = true;
+            }
+        }
+        if ($valid) {
+            addSettlement($pdo, $groupId, $fromId, $toId, $amount);
+            redirect('group.php?id=' . $groupId);
+        }
+        $errors[] = 'Remboursement invalide.';
     }
 }
 
@@ -80,15 +98,15 @@ $transfers = minimizeTransfers($balances);
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($group['name']) ?></title>
-<link rel="stylesheet" href="public/style.css">
-<script src="public/app.js" defer></script>
+    <link rel="stylesheet" href="public/style.css">
+    <script src="public/app.js" defer></script>
 </head>
 <body>
     <p><a href="dashboard.php">← Mes groupes</a></p>
     <h1><?= e($group['name']) ?></h1>
 
     <?php foreach ($errors as $error): ?>
-        <p style="color:red"><?= e($error) ?></p>
+        <p class="error"><?= e($error) ?></p>
     <?php endforeach; ?>
 
     <h2>Qui doit quoi ?</h2>
@@ -97,8 +115,17 @@ $transfers = minimizeTransfers($balances);
     <?php else: ?>
         <ul>
             <?php foreach ($transfers as $t): ?>
-                <li><strong><?= e($t['from']) ?></strong> doit <?= e(formatMoney($t['amount'])) ?>
-                    à <strong><?= e($t['to']) ?></strong></li>
+                <li>
+                    <strong><?= e($t['from']) ?></strong> doit <?= e(formatMoney($t['amount'])) ?>
+                    à <strong><?= e($t['to']) ?></strong>
+                    <form method="post" style="display:inline; padding:0; box-shadow:none; background:none;">
+                        <input type="hidden" name="action" value="settle">
+                        <input type="hidden" name="from_id" value="<?= (int) $t['from_id'] ?>">
+                        <input type="hidden" name="to_id" value="<?= (int) $t['to_id'] ?>">
+                        <input type="hidden" name="amount" value="<?= (int) $t['amount'] ?>">
+                        <button type="submit">Marquer comme remboursé</button>
+                    </form>
+                </li>
             <?php endforeach; ?>
         </ul>
     <?php endif; ?>
@@ -113,9 +140,9 @@ $transfers = minimizeTransfers($balances);
     <h2>Ajouter une dépense</h2>
     <form method="post">
         <input type="hidden" name="action" value="add_expense">
-        <label>Description <input type="text" name="description" maxlength="200" required></label><br>
-        <label>Montant (DT) <input type="text" name="amount" inputmode="decimal" required></label><br>
-        <label>Date <input type="date" name="date" value="<?= e(date('Y-m-d')) ?>" required></label><br>
+        <label>Description <input type="text" name="description" maxlength="200" required></label>
+        <label>Montant (DT) <input type="text" name="amount" inputmode="decimal" required></label>
+        <label>Date <input type="date" name="date" value="<?= e(date('Y-m-d')) ?>" required></label>
         <label>Payé par
             <select name="payer_id">
                 <?php foreach ($members as $m): ?>
@@ -124,7 +151,7 @@ $transfers = minimizeTransfers($balances);
                     </option>
                 <?php endforeach; ?>
             </select>
-        </label><br>
+        </label>
         <fieldset>
             <legend>Pour qui ?</legend>
             <?php foreach ($members as $m): ?>
@@ -134,7 +161,7 @@ $transfers = minimizeTransfers($balances);
                 </label>
             <?php endforeach; ?>
         </fieldset>
-	<p id="share-preview" aria-live="polite"></p>
+        <p id="share-preview" aria-live="polite"></p>
         <button type="submit">Ajouter</button>
     </form>
 
@@ -143,7 +170,7 @@ $transfers = minimizeTransfers($balances);
         <p>Aucune dépense pour le moment.</p>
     <?php else: ?>
         <input type="text" id="filter" placeholder="Filtrer les dépenses...">
-	<table id="expenses-table">
+        <table id="expenses-table">
             <tr><th>Date</th><th>Description</th><th>Payé par</th><th>Montant</th><th></th></tr>
             <?php foreach ($expenses as $ex): ?>
                 <tr>
@@ -152,6 +179,7 @@ $transfers = minimizeTransfers($balances);
                     <td><?= e($ex['payer_name']) ?></td>
                     <td><?= e(formatMoney((int) $ex['amount_cents'])) ?></td>
                     <td>
+                        <a href="edit_expense.php?id=<?= (int) $ex['id'] ?>">Modifier</a>
                         <form method="post">
                             <input type="hidden" name="action" value="delete_expense">
                             <input type="hidden" name="expense_id" value="<?= (int) $ex['id'] ?>">

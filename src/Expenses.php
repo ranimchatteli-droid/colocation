@@ -52,3 +52,58 @@ function deleteExpense(PDO $pdo, int $expenseId, int $groupId): void
     $stmt = $pdo->prepare('DELETE FROM expenses WHERE id = ? AND group_id = ?');
     $stmt->execute([$expenseId, $groupId]);
 }
+function addSettlement(PDO $pdo, int $groupId, int $fromId, int $toId, int $amountCents): void
+{
+    $stmt = $pdo->prepare(
+        'INSERT INTO settlements (group_id, from_user_id, to_user_id, amount_cents)
+         VALUES (?, ?, ?, ?)'
+    );
+    $stmt->execute([$groupId, $fromId, $toId, $amountCents]);
+}
+function getExpense(PDO $pdo, int $expenseId): ?array
+{
+    $stmt = $pdo->prepare(
+        'SELECT id, group_id, payer_id, description, amount_cents, expense_date
+         FROM expenses WHERE id = ?'
+    );
+    $stmt->execute([$expenseId]);
+    return $stmt->fetch() ?: null;
+}
+
+function getExpenseParticipantIds(PDO $pdo, int $expenseId): array
+{
+    $stmt = $pdo->prepare('SELECT user_id FROM expense_shares WHERE expense_id = ?');
+    $stmt->execute([$expenseId]);
+    return array_map('intval', array_column($stmt->fetchAll(), 'user_id'));
+}
+
+function updateExpense(PDO $pdo, int $expenseId, int $groupId, int $payerId, string $description,
+                       int $amountCents, string $date, array $participantIds): void
+{
+    $n = count($participantIds);
+    $base = intdiv($amountCents, $n);
+    $rest = $amountCents % $n;
+
+    $pdo->beginTransaction();
+    try {
+        $stmt = $pdo->prepare(
+            'UPDATE expenses SET payer_id = ?, description = ?, amount_cents = ?, expense_date = ?
+             WHERE id = ? AND group_id = ?'
+        );
+        $stmt->execute([$payerId, $description, $amountCents, $date, $expenseId, $groupId]);
+
+        $stmt = $pdo->prepare('DELETE FROM expense_shares WHERE expense_id = ?');
+        $stmt->execute([$expenseId]);
+
+        $stmt = $pdo->prepare(
+            'INSERT INTO expense_shares (expense_id, user_id, share_cents) VALUES (?, ?, ?)'
+        );
+        foreach (array_values($participantIds) as $i => $uid) {
+            $stmt->execute([$expenseId, $uid, $base + ($i < $rest ? 1 : 0)]);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+}
